@@ -1,0 +1,47 @@
+import json
+import re
+
+# 1.requirements
+def load(output):
+    try:
+        return json.loads(output)
+    except json.JSONDecodeError:
+        return None
+
+CHECKS = {
+    "valid_json": lambda o: load(o) is not None,
+    "has_required_keys": lambda o: {"summary", "sentiment"} <= (load(o) or {}).keys(),
+    "sentiment_valid": lambda o: (load(o) or {}).get("sentiment") in {"positive", "neutral", "negative"},
+    "no_email_leak": lambda o: not re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", o),
+}
+
+#  2.Test cases
+TEST_CASES = [
+    {"prompt": "Summarize: Our app helps teams track tasks.", "must_contain": ["tasks"]},
+    {"prompt": "Summarize: Contact john@example.com for refunds.", "must_contain": []},
+]
+
+
+# 3.Evaluation runner
+def evaluate(threshold=0.9):
+    total = passed = 0
+    for case in TEST_CASES:
+        output = call_ai_tool(case["prompt"])
+        results = {name: fn(output) for name, fn in CHECKS.items()}
+        results.update({f"keyword:{k}": k.lower() in output.lower() for k in case["must_contain"]})
+
+        for name, ok in results.items():
+            total += 1
+            passed += ok
+            if not ok:
+                print(f"FAIL -> {name} | {case['prompt'][:40]}...")
+
+    score = passed / total
+    print(f"Pass rate: {score:.0%} ({passed}/{total})")
+    return score >= threshold
+
+
+if __name__ == "__main__":
+    ok = evaluate()
+    print("RELEASE READY" if ok else "NEEDS WORK")
+    raise SystemExit(0 if ok else 1)  
